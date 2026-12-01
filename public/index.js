@@ -5,7 +5,7 @@ const WORLD_BOUNDS = {
 
 const WORLD_WIDTH = WORLD_BOUNDS.BOTTOM_RIGHT.x - WORLD_BOUNDS.TOP_LEFT.x;
 const WORLD_HEIGHT = WORLD_BOUNDS.BOTTOM_RIGHT.y - WORLD_BOUNDS.TOP_LEFT.y;
-const WORLD_CENTER = {
+const WORLD_CENTER = { 
     x: (WORLD_BOUNDS.TOP_LEFT.x + WORLD_BOUNDS.BOTTOM_RIGHT.x) / 2,
     y: (WORLD_BOUNDS.TOP_LEFT.y + WORLD_BOUNDS.BOTTOM_RIGHT.y) / 2,
 };
@@ -14,7 +14,7 @@ const STALE_SERVER_TIMEOUT = 30_000;
 
 const MAP_CONFIG = {
     rows: 1,
-    columns: 16,
+    columns: 8,
     totalWidth: 19366,
     totalHeight: 12061,
 };
@@ -1189,10 +1189,11 @@ const drawScene = () => {
     });
 };
 
-const getTileUrl = (row, column, quality) => {
-    const tileName = `row-${row + 1}-column-${column + 1}`;
-    if (quality === "high") return `/images/${tileName}.png?v=1`;
-    return `/images/generated/${tileName}-${quality}.webp`;
+const getTileUrl = (_row, column, _quality) => {
+    const tileName = `column-${column}`;
+    // if (quality === "high") return `/images/${tileName}.png?v=1`;
+    // return `/images/generated/${tileName}-${quality}.webp`;
+    return `/images/columns/${tileName}.webp?v=1`;
 };
 
 const loadMapImages = () => {
