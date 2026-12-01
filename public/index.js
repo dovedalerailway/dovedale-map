@@ -124,7 +124,7 @@ const elements = {
     joinBtn: document.getElementById("joinBtn"),
     zoomInBtn: document.getElementById("zoom-in"),
     zoomOutBtn: document.getElementById("zoom-out"),
-    qualitySelect: document.getElementById("quality"),
+    // qualitySelect: document.getElementById("quality"),
     popOutBtn: document.getElementById("pop-out"),
 };
 
@@ -1488,12 +1488,12 @@ elements.serverSelect.addEventListener("change", () => {
     }
 });
 
-elements.qualitySelect.value = state.currentQuality;
-elements.qualitySelect.addEventListener("change", () => {
-    state.currentQuality = elements.qualitySelect.value;
-    localStorage.setItem("mapQuality", state.currentQuality);
-    loadMapImages();
-});
+// elements.qualitySelect.value = state.currentQuality;
+// elements.qualitySelect.addEventListener("change", () => {
+//     state.currentQuality = elements.qualitySelect.value;
+//     localStorage.setItem("mapQuality", state.currentQuality);
+//     loadMapImages();
+// });
 
 elements.reconnectBtn.addEventListener("click", () => {
     if (state.reconnectTimeout) {
