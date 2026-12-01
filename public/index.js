@@ -1,6 +1,6 @@
 const WORLD_BOUNDS = {
     TOP_LEFT: { x: -23818, y: -10426 },
-    BOTTOM_RIGHT: { x: 14911, y: 13693 },
+    BOTTOM_RIGHT: { x: 15355, y: 13854 },
 };
 
 const WORLD_WIDTH = WORLD_BOUNDS.BOTTOM_RIGHT.x - WORLD_BOUNDS.TOP_LEFT.x;
@@ -15,8 +15,8 @@ const STALE_SERVER_TIMEOUT = 30_000;
 const MAP_CONFIG = {
     rows: 1,
     columns: 8,
-    totalWidth: 19366,
-    totalHeight: 12061,
+    totalWidth: 26449,
+    totalHeight: 16383,
 };
 
 const AREA_MARKERS = {
@@ -621,7 +621,7 @@ const createWebSocket = () => {
 
     state.ws = new WebSocket(
       (location.protocol == "http:" ? "ws://" : "wss://") +
-        `${window.location.host}/api/ws`,
+        `map.dovedale.uk/api/ws`,
     );
 
     state.ws.addEventListener("open", () => {
