@@ -124,7 +124,7 @@ const elements = {
     joinBtn: document.getElementById("joinBtn"),
     zoomInBtn: document.getElementById("zoom-in"),
     zoomOutBtn: document.getElementById("zoom-out"),
-    // qualitySelect: document.getElementById("quality"),
+    qualitySelect: document.getElementById("quality"),
     popOutBtn: document.getElementById("pop-out"),
 };
 
@@ -1189,11 +1189,8 @@ const drawScene = () => {
     });
 };
 
-const getTileUrl = (_row, column, _quality) => {
-    const tileName = `column-${column}`;
-    // if (quality === "high") return `/images/${tileName}.png?v=1`;
-    // return `/images/generated/${tileName}-${quality}.webp`;
-    return `/images/columns/${tileName}.webp?v=1`;
+const getTileUrl = (_row, column, quality) => {
+    return `/images/columns/${quality}/column-${column}.webp`;
 };
 
 const loadMapImages = () => {
@@ -1488,12 +1485,12 @@ elements.serverSelect.addEventListener("change", () => {
     }
 });
 
-// elements.qualitySelect.value = state.currentQuality;
-// elements.qualitySelect.addEventListener("change", () => {
-//     state.currentQuality = elements.qualitySelect.value;
-//     localStorage.setItem("mapQuality", state.currentQuality);
-//     loadMapImages();
-// });
+elements.qualitySelect.value = state.currentQuality;
+elements.qualitySelect.addEventListener("change", () => {
+    state.currentQuality = elements.qualitySelect.value;
+    localStorage.setItem("mapQuality", state.currentQuality);
+    loadMapImages();
+});
 
 elements.reconnectBtn.addEventListener("click", () => {
     if (state.reconnectTimeout) {
