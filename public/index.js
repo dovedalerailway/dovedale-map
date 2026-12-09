@@ -720,7 +720,24 @@ const createWebSocket = () => {
     return state.ws;
 };
 
+let connectionPopupTimeout = null;
+const startupTime = Date.now();
+
 const showConnectionPopup = () => {
+    const timeSinceStartup = Date.now() - startupTime;
+
+    if (timeSinceStartup < 5000) {
+        if (!connectionPopupTimeout) {
+            connectionPopupTimeout = setTimeout(() => {
+                connectionPopupTimeout = null;
+                if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+                    showConnectionPopup();
+                }
+            }, 5000 - timeSinceStartup);
+        }
+        return;
+    }
+
     elements.connectionPopup.classList.remove(
         "opacity-0",
         "-translate-y-5",
