@@ -28,6 +28,20 @@
 			font-family: 'Inter';
 			src: local('Inter'), url(/Inter.woff2) format('woff2');
 		}
+
+		#connectionPopup {
+			visibility: hidden;
+		}
+
+		#connectionPopup.opacity-100 {
+			visibility: visible;
+			transition-delay: 0s;
+		}
+
+		#connectionPopup.opacity-0 {
+			visibility: hidden;
+			transition-delay: 0s;
+		}
 	</style>
 </head>
 
@@ -43,7 +57,7 @@
 				<p class="text-xs text-zinc-300 m-0">Unable to connect to the server</p>
 			</div>
 			<button id="reconnectBtn" type="button"
-				class="bg-blue-600 hover:bg-blue-700 disabled:bg-zinc-600 disabled:cursor-not-allowed border-none rounded-lg px-3 py-2 text-base font-medium cursor-pointer flex items-center gap-1.5 transition-colors duration-200 whitespace-nowrap">
+				class="bg-blue-600 hover:bg-blue-700 disabled:bg-zinc-600 disabled:cursor-not-allowed border-none rounded-lg px-3 py-2 text-base font-medium cursor-pointer flex items-center gap-1.5 transition-colors">
 				<i id="reconnectIcon" class="material-symbols-outlined text-4">refresh</i>
 				Reconnect
 			</button>
@@ -105,7 +119,6 @@
 		</div>
 	</div>
 
-
 	<div class="fixed bottom-2 right-2 grid grid-rows-2 gap-2">
 		<a href="roblox://experiences/start?placeId=12018816388" id="joinBtn" target="_self"
 			class=" bg-zinc-800 p-2 rounded-lg hover:bg-zinc-700 transition z-30 flex items-center justify-center" title="Join Server">
@@ -120,7 +133,6 @@
 			<i class="material-symbols-outlined text-3xl leading-none">arrow_outward</i>
 		</a>
 	</div>
-
 
 	<p class="fixed bottom-2 left-3 z-20 text-zinc-500 text-sm hidden sm:block h-auto" id="hover-hint">Hover over a dot
 		to see the player's name</p>
