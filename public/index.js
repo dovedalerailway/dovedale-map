@@ -118,6 +118,7 @@ const context = canvas.getContext("2d");
 const elements = {
     players: document.getElementById("players"),
     tooltip: document.getElementById("tooltip"),
+    boxTooltip: document.getElementById("boxTooltip"),
     serverSelect: document.getElementById("servers"),
     connectionPopup: document.getElementById("connectionPopup"),
     reconnectBtn: document.getElementById("reconnectBtn"),
@@ -144,10 +145,12 @@ const tooltipElements = {
     serverDiv: elements.tooltip.querySelector("#server div"),
 };
 
-// Application State
+
 class AppState {
     constructor() {
         this.serverData = {};
+        this.playerBoxSince = {};
+        this.hoveredBox = null;
         this.currentServer = "all";
         this.currentQuality = localStorage.getItem("mapQuality") || "high";
         this.hoveredPlayer = null;
@@ -188,7 +191,7 @@ class AppState {
 
 const state = new AppState();
 
-// Utility Functions
+
 const resizeCanvas = (cssWidth, cssHeight) => {
     const dpr = window.devicePixelRatio || 1;
 
@@ -305,9 +308,9 @@ const trackTransforms = () => {
     };
     const originalSetTransform = context.setTransform.bind(context);
 
-    // The native canvas transform is always dpr * transform, so every
-    // pan/zoom op (tracked in CSS-pixel space, DPR-agnostic) still renders
-    // crisp on high-DPI screens without the tracked matrix knowing about DPR.
+
+
+
     const applyNativeTransform = () => {
         originalSetTransform(
             dpr * transform.a,
@@ -396,7 +399,7 @@ const getPlayerAtPosition = (canvasX, canvasY) => {
             0.3,
             1 / Math.pow(state.currentScale, 0.4),
         );
-        // trains scale with zoom; dots are kept small via scaleFactor
+
         const hitRadius = player.trainData
             ? Math.max(
                   5,
@@ -477,7 +480,7 @@ const updateTooltip = (player, isPinned = false) => {
         tooltipElements.server.style.display = "none";
     }
 
-    // Position tooltip at current display (interpolated) position
+
     const tooltipDisplayPos = getDisplayPosition(
         getPlayerId(player),
         player.position ?? { x: 0, y: 0 },
@@ -582,6 +585,9 @@ const cleanupStaleServers = () => {
         if (now - serverInfo.lastUpdate > STALE_SERVER_TIMEOUT) {
             console.log(`Removing stale server: ${jobId}`);
             delete state.serverData[jobId];
+            Object.keys(state.playerBoxSince).forEach((key) => {
+                if (key.startsWith(`${jobId}:`)) delete state.playerBoxSince[key];
+            });
             hasStaleServers = true;
         }
     }
@@ -597,7 +603,7 @@ const startStaleServerCleanup = () => {
         clearInterval(state.staleCheckInterval);
     }
     console.log("Starting stale server cleanup loop");
-    state.staleCheckInterval = setInterval(cleanupStaleServers, 5000); // every 5s
+    state.staleCheckInterval = setInterval(cleanupStaleServers, 5000);
 };
 
 const stopStaleServerCleanup = () => {
@@ -638,6 +644,7 @@ const createWebSocket = () => {
             const playersArray = Array.isArray(data.players)
                 ? data.players
                 : [];
+            updateBoxPresence(jobId, playersArray);
 
             if (playersArray.length === 0 && data.serverShutdown) {
                 delete state.serverData[jobId];
@@ -664,7 +671,7 @@ const createWebSocket = () => {
                         state.positionBuffer[uid] = [];
 
                     if (isTeleport) {
-                        // Clear buffer on teleport so we don't interpolate across the jump
+
                         state.positionBuffer[uid] = [
                             { x: toX, y: toY, t: now - BUFFER_DELAY },
                         ];
@@ -675,7 +682,7 @@ const createWebSocket = () => {
                             y: toY,
                             t: now,
                         });
-                        // Keep only entries within the last 10 seconds
+
                         const cutoff = now - 10000;
                         state.positionBuffer[uid] = state.positionBuffer[
                             uid
@@ -691,6 +698,7 @@ const createWebSocket = () => {
                 };
             }
             updateServerList(data);
+            if (state.hoveredBox) updateBoxTooltip(state.hoveredBox);
             startAnimationLoop();
         } catch (err) {
             console.error("Error parsing data", err);
@@ -719,6 +727,8 @@ const createWebSocket = () => {
 
     return state.ws;
 };
+
+
 
 const showConnectionPopup = () => {
     elements.connectionPopup.classList.remove(
@@ -809,7 +819,7 @@ const updateServerList = (data = null) => {
             if (!td || typeof td !== "object" || Array.isArray(td)) return;
             player.trainData = {
                 destination: td.destination || "Unknown",
-                trainClass: td.class || "Unknown",
+                trainClass: td.trainClass || td.class || "Unknown",
                 headcode: td.headcode || "----",
                 trainType: td.headcodeClass || "",
                 trainSpeed: typeof td.trainSpeed === "number" ? td.trainSpeed : null,
@@ -878,6 +888,154 @@ const TELEPORT_THRESHOLD = 1500;
 const BUFFER_DELAY = 2600;
 
 const getPlayerId = (player) => String(player.userId ?? player.username ?? "unknown");
+
+
+const updateBoxPresence = (jobId, players) => {
+    const prefix = `${jobId}:`;
+    const activeKeys = new Set();
+
+    players.forEach((player) => {
+        if (!player.box?.name) return;
+        const key = `${jobId}:${getPlayerId(player)}:${player.box.name}`;
+        activeKeys.add(key);
+        if (!state.playerBoxSince[key]) state.playerBoxSince[key] = Date.now();
+    });
+
+    Object.keys(state.playerBoxSince).forEach((key) => {
+        if (key.startsWith(prefix) && !activeKeys.has(key)) {
+            delete state.playerBoxSince[key];
+        }
+    });
+};
+
+const getAreaMarkerAtPosition = (canvasX, canvasY) => {
+    if (state.currentScale > 300) return null;
+
+    const markerFontSize = Math.max(0.2, 10 / Math.pow(state.currentScale, 0.3));
+    const transform = context.getTransform();
+
+    for (const [name, marker] of Object.entries(AREA_MARKERS)) {
+        if (["conby", "groenewoud", "cosdale town", "wington mount", "westwood park", "perthtyne"].includes(name.toLowerCase())) continue;
+        context.font = `${markerFontSize}px Inter`;
+        const metrics = context.measureText(name);
+        const textWidth = metrics.width;
+        const ascent = metrics.actualBoundingBoxAscent || markerFontSize * 0.8;
+        const descent = metrics.actualBoundingBoxDescent || markerFontSize * 0.2;
+        const textHeight = ascent + descent;
+        const padX = markerFontSize * 0.6;
+        const padY = markerFontSize * 0.4;
+        const width = textWidth + padX * 2;
+        const height = textHeight + padY * 2;
+        const position = worldToCanvas(marker.x, marker.y);
+        const left = (position.x - width / 2) * transform.a + transform.e;
+        const top = (position.y - height / 2) * transform.d + transform.f;
+        const right = left + width * Math.abs(transform.a);
+        const bottom = top + height * Math.abs(transform.d);
+
+        if (canvasX >= left && canvasX <= right && canvasY >= top && canvasY <= bottom) {
+            return { name, position, width, height, left, top, right, bottom };
+        }
+    }
+
+    return null;
+};
+
+const updateBoxTooltip = (marker) => {
+    if (!marker) {
+        elements.boxTooltip.classList.add("hidden");
+        return;
+    }
+
+    const matchingServers = Object.entries(state.serverData)
+        .map(([jobId, serverInfo]) => ({
+            jobId,
+            players: (serverInfo.players || []).filter(
+                (player) =>
+                    player.box?.fullName === marker.name ||
+                    player.box?.name === marker.name,
+            ),
+            totalPlayers: (serverInfo.players || []).length,
+        }))
+        .filter((server) => server.players.length > 0)
+        .sort((a, b) => b.totalPlayers - a.totalPlayers);
+
+    const visibleServers = state.currentServer === "all"
+        ? matchingServers
+        : matchingServers.filter((server) => server.jobId === state.currentServer);
+
+    elements.boxTooltip.replaceChildren();
+
+    const heading = document.createElement("div");
+    heading.className = "text-base font-semibold text-zinc-100";
+    heading.textContent = marker.name;
+    elements.boxTooltip.appendChild(heading);
+
+    if (visibleServers.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "text-sm text-zinc-300";
+        empty.textContent = "No one is currently inside this box.";
+        elements.boxTooltip.appendChild(empty);
+    } else {
+        visibleServers.forEach((server) => {
+            if (state.currentServer === "all") {
+                const serverHeading = document.createElement("div");
+                serverHeading.className = "text-xs font-medium text-zinc-400 mt-1";
+                serverHeading.textContent = `Server ${server.jobId.slice(-6)}`;
+                elements.boxTooltip.appendChild(serverHeading);
+            }
+
+            const orderedPlayers = [...server.players].sort((a, b) => {
+                const hostDifference = Number(Boolean(b.box?.isHost)) - Number(Boolean(a.box?.isHost));
+                if (hostDifference !== 0) return hostDifference;
+                const aKey = `${server.jobId}:${getPlayerId(a)}:${a.box?.name || ""}`;
+                const bKey = `${server.jobId}:${getPlayerId(b)}:${b.box?.name || ""}`;
+                return (state.playerBoxSince[aKey] || 0) - (state.playerBoxSince[bKey] || 0);
+            });
+
+            const playerList = document.createElement("div");
+            playerList.className = "flex flex-col gap-1";
+
+            orderedPlayers.forEach((player) => {
+                const row = document.createElement("div");
+                row.className = "flex items-center justify-between gap-3 text-sm";
+
+                const username = document.createElement("span");
+                username.className = player.box?.isHost
+                    ? "text-zinc-100 truncate font-medium"
+                    : "text-zinc-100 truncate";
+                username.textContent = player.box?.isHost
+                    ? `${player.username || "Unknown"} (Host)`
+                    : (player.username || "Unknown");
+                row.appendChild(username);
+
+                playerList.appendChild(row);
+            });
+
+            elements.boxTooltip.appendChild(playerList);
+        });
+    }
+
+    elements.boxTooltip.classList.remove("hidden");
+    elements.boxTooltip.style.visibility = "hidden";
+
+    const canvasRect = canvas.getBoundingClientRect();
+    const transform = context.getTransform();
+    const anchorX = canvasRect.left + marker.position.x * transform.a + transform.e;
+    const tooltipRect = elements.boxTooltip.getBoundingClientRect();
+    let finalX = anchorX - tooltipRect.width / 2;
+    let finalY = canvasRect.top + marker.bottom + 8;
+
+    if (finalY + tooltipRect.height > window.innerHeight) {
+        finalY = canvasRect.top + marker.top - tooltipRect.height - 8;
+    }
+
+    finalX = Math.max(8, Math.min(finalX, window.innerWidth - tooltipRect.width - 8));
+    finalY = Math.max(8, Math.min(finalY, window.innerHeight - tooltipRect.height - 8));
+
+    elements.boxTooltip.style.left = `${finalX}px`;
+    elements.boxTooltip.style.top = `${finalY}px`;
+    elements.boxTooltip.style.visibility = "visible";
+};
 
 const getDisplayPosition = (userId, fallback) => {
     const buffer = state.positionBuffer[userId];
@@ -1018,6 +1176,9 @@ const drawScene = () => {
         const uid = getPlayerId(player);
         activePlayerIds.push(uid);
 
+
+
+
         const targetPosition = player.position ?? { x: 0, y: 0 };
         const displayPos = getDisplayPosition(uid, targetPosition);
         const worldX = displayPos.x;
@@ -1031,7 +1192,7 @@ const drawScene = () => {
         const radius = baseRadius * dotScaleFactor;
 
         if (player.trainData) {
-            // derive angle from the buffer segment currently being rendered
+
             let markerAngle =
                 state.previousPlayerPosition[uid]?.angle ?? 0;
             const buf = state.positionBuffer[uid];
@@ -1041,7 +1202,7 @@ const drawScene = () => {
                     if (buf[i].t <= renderTime && renderTime < buf[i + 1].t) {
                         const dx = buf[i + 1].x - buf[i].x;
                         const dy = buf[i + 1].y - buf[i].y;
-                        // take care of "disco trains" require minimum distance to change angle
+
                         if (dx * dx + dy * dy > 1) {
                             markerAngle = Math.atan2(dy, dx);
                             if (state.previousPlayerPosition[uid]) {
@@ -1053,9 +1214,9 @@ const drawScene = () => {
                 }
             }
 
-            // DRAW TRAIN
-            //  check train.svg. can't access the DOM of a svg within a <img>, but want to be able to dynamically color.
-            //  draw the train by hand!
+
+
+
             const trainMarkerDim = { x: 12, y: 6 };
             const trainScale = isPinned || isHovered ? 0.5 : 0.4;
             context.translate(canvasPosition.x, canvasPosition.y);
@@ -1063,15 +1224,15 @@ const drawScene = () => {
             context.scale(trainScale, trainScale);
             context.translate(-trainMarkerDim.x / 2, -trainMarkerDim.y / 2);
             context.fillStyle = getPlayerColor(name);
-            context.fill(TRAIN_PATH.body); // BODY
+            context.fill(TRAIN_PATH.body);
             context.fillStyle = "#00000020";
-            context.fill(TRAIN_PATH.hood); // HOOD
+            context.fill(TRAIN_PATH.hood);
             context.strokeStyle = "#000080";
             context.lineWidth = 1;
-            context.stroke(TRAIN_PATH.window); // WINDOW
+            context.stroke(TRAIN_PATH.window);
             context.strokeStyle = isPinned || isHovered ? "white" : "black";
             context.lineWidth = 1;
-            context.stroke(TRAIN_PATH.outline); // OUTLINE
+            context.stroke(TRAIN_PATH.outline);
             context.translate(trainMarkerDim.x / 2, trainMarkerDim.y / 2);
             context.scale(1 / trainScale, 1 / trainScale);
             context.rotate(-markerAngle);
@@ -1133,7 +1294,7 @@ const drawScene = () => {
         }
     });
 
-    // Update tooltip position if a player is pinned
+
     if (state.pinnedPlayer) {
         const pinnedStillExists = playersToShow.find(
             (p) => p.username === state.pinnedPlayer.username,
@@ -1262,6 +1423,9 @@ const handleMouseEvents = () => {
                 elements.tooltip.classList.add("hidden");
             }
 
+            state.hoveredBox = null;
+            elements.boxTooltip.classList.add("hidden");
+
             const mousePosition = getCanvasCoordinates(event);
             const currentPoint = context.transformedPoint(
                 mousePosition.x,
@@ -1280,9 +1444,15 @@ const handleMouseEvents = () => {
                     mousePosition.y,
                 );
 
-                if (player !== state.hoveredPlayer) {
+                const marker = player
+                    ? null
+                    : getAreaMarkerAtPosition(mousePosition.x, mousePosition.y);
+
+                if (player !== state.hoveredPlayer || marker?.name !== state.hoveredBox?.name) {
                     state.hoveredPlayer = player;
+                    state.hoveredBox = marker;
                     updateTooltip(player, false);
+                    updateBoxTooltip(marker);
                     drawScene();
                 }
             }
@@ -1298,6 +1468,8 @@ const handleMouseEvents = () => {
             elements.tooltip.classList.add("hidden");
             drawScene();
         }
+        state.hoveredBox = null;
+        elements.boxTooltip.classList.add("hidden");
     });
 
     canvas.addEventListener("mouseup", (event) => {
@@ -1324,7 +1496,7 @@ const handleMouseEvents = () => {
                 }
                 drawScene();
             } else if (state.pinnedPlayer) {
-                // Clicked empty space, unpin
+
                 state.pinnedPlayer = null;
                 state.followMode = false;
                 elements.tooltip.classList.add("hidden");
@@ -1473,6 +1645,7 @@ const handleTouchEvents = () => {
 
 elements.serverSelect.addEventListener("change", () => {
     state.currentServer = elements.serverSelect.value;
+    if (state.hoveredBox) updateBoxTooltip(state.hoveredBox);
     drawScene();
 
     if (elements.serverSelect.value === "all") {
@@ -1517,7 +1690,7 @@ const start = () => {
         '<option value="all">All Servers (0 players)</option>';
     createWebSocket();
     if (window.location !== window.parent.location) {
-        // iframe ie wiki main page
+
         elements.popOutBtn.classList.remove("hidden");
     }
 };
